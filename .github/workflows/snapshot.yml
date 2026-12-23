@@ -2,84 +2,37 @@ name: Publish Snapshot
 
 on:
   push:
-    branches-ignore:
+    branches:
       - main
-    paths:
-      - 'file-configuration-storage/**'
-      - 'file-configuration-storage-test/**'
-      - 'pom.xml'
 
-permissions:
-  packages: write
+permissions: {}
 
 jobs:
   snapshot:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: temurin
-          server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
 
-      - name: Resolve snapshot version
-        id: version
+      - name: Use Maven 3.9.11
         run: |
-          BASE=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout | sed 's/-SNAPSHOT$//')
-          echo "snapshot_version=${BASE}-SNAPSHOT" >> "$GITHUB_OUTPUT"
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.9.11/bin" >> "$GITHUB_PATH"
 
-      - name: Set snapshot version in pom.xml
-        run: |
-          mvn --batch-mode versions:set \
-            -DnewVersion=${{ steps.version.outputs.snapshot_version }} \
-            -DgenerateBackupPoms=false \
-            -DprocessAllModules=true
+      - name: Verify
+        run: mvn --batch-mode verify
 
-      - name: Detect changed modules
-        id: changes
-        run: |
-          BEFORE="${{ github.event.before }}"
-          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            BEFORE=$(git rev-parse HEAD~1 2>/dev/null || echo "")
-          fi
-          if [ -n "$BEFORE" ] && ! git cat-file -e "$BEFORE" 2>/dev/null; then
-            BEFORE=""
-          fi
-          if [ -n "$BEFORE" ]; then
-            git diff --name-only "$BEFORE" "${{ github.sha }}" > /tmp/changed.txt
-          else
-            git show --name-only --format="" HEAD > /tmp/changed.txt
-          fi
-          if grep -qE "^(file-configuration-storage/|pom\.xml)" /tmp/changed.txt; then
-            echo "core=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "core=false" >> "$GITHUB_OUTPUT"
-          fi
-          if grep -qE "^(file-configuration-storage-test/|pom\.xml)" /tmp/changed.txt; then
-            echo "test=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "test=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Deploy core snapshot
-        if: steps.changes.outputs.core == 'true'
+      # Only the library is a snapshot; the test utilities keep their released version.
+      - name: Deploy snapshot
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn --batch-mode deploy -pl file-configuration-storage
-
-      - name: Install core (dependency for test module)
-        if: steps.changes.outputs.test == 'true' && steps.changes.outputs.core != 'true'
-        run: mvn --batch-mode install -pl file-configuration-storage -DskipTests
-
-      - name: Deploy test snapshot
-        if: steps.changes.outputs.test == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn --batch-mode deploy -pl file-configuration-storage-test
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: mvn --batch-mode deploy -DskipTests -pl file-configuration-storage
