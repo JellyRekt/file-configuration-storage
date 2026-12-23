@@ -10,10 +10,15 @@
     </parent>
 
     <artifactId>file-configuration-storage</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0-SNAPSHOT</version>
 
     <name>File Configuration Storage</name>
     <description>Lightweight file configuration storage library for Spigot plugins</description>
+
+    <properties>
+        <!-- Spigot 1.16.5 runs on Java 16 at most. -->
+        <maven.compiler.release>16</maven.compiler.release>
+    </properties>
 
     <dependencies>
         <dependency>
