@@ -3,6 +3,7 @@ package com.jellyrekt.storage.configuration.file.yaml;
 import java.io.File;
 import java.io.IOException;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -12,7 +13,7 @@ public class YamlConfigurationProvider implements FileConfigurationProvider {
     private final File file;
     private FileConfiguration config;
 
-    public YamlConfigurationProvider(File parent, String fileName) throws IOException {
+    public YamlConfigurationProvider(File parent, String fileName) throws IOException, InvalidConfigurationException {
         file = new File(parent, fileName);
         reload();
     }
@@ -22,10 +23,21 @@ public class YamlConfigurationProvider implements FileConfigurationProvider {
         return config;
     }
 
+    /**
+     * Reads the file again, creating it if it doesn't exist. If that fails, the last configuration read
+     * is kept.
+     *
+     * @throws IOException if the file can't be created or read
+     * @throws InvalidConfigurationException if the file isn't valid YAML
+     */
     @Override
-    public void reload() throws IOException {
+    public void reload() throws IOException, InvalidConfigurationException {
         createFileIfNotExists();
-        config = YamlConfiguration.loadConfiguration(file);
+        // Not YamlConfiguration.loadConfiguration: it logs invalid YAML and returns an empty configuration,
+        // which a later save would write over the file.
+        var loaded = new YamlConfiguration();
+        loaded.load(file);
+        config = loaded;
     }
 
     private void createFileIfNotExists() throws IOException {

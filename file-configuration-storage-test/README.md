@@ -9,7 +9,8 @@ Test utilities for [file-configuration-storage](../README.md). Provides pre-buil
 
 | file-configuration-storage-test | file-configuration-storage |
 |----------------------------------|---------------------------|
-| 1.0.x                            | 1.1.x                     |
+| 1.0.1                            | 1.2.x, 2.x                |
+| 1.0.0                            | 1.1.x                     |
 
 ## Installation
 
@@ -19,7 +20,7 @@ Add the following dependency to your POM with `<scope>test</scope>`:
 <dependency>
   <groupId>com.jellyrekt.storage</groupId>
   <artifactId>file-configuration-storage-test</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <scope>test</scope>
 </dependency>
 ```

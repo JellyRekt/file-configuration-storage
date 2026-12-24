@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import com.jellyrekt.storage.configuration.file.FileConfigurationProvider;
@@ -37,7 +38,7 @@ public class YamlConfigurationProviderManager implements FileConfigurationProvid
     }
 
     @Override
-    public void registerFileConfiguration(String key) throws IOException {
+    public void registerFileConfiguration(String key) throws IOException, InvalidConfigurationException {
         configProviders.put(key, new YamlConfigurationProvider(parent, key));
     }
 
