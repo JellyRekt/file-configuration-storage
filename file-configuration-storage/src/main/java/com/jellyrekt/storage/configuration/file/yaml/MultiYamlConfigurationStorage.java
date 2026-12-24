@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 
 public class MultiYamlConfigurationStorage {
@@ -29,7 +30,7 @@ public class MultiYamlConfigurationStorage {
         return configProviderManager.getFileConfiguration(key + ".yml");
     }
 
-    protected void registerConfiguration(String key) throws IOException {
+    protected void registerConfiguration(String key) throws IOException, InvalidConfigurationException {
         configProviderManager.registerFileConfiguration(key + ".yml");
     }
 }

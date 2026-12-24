@@ -13,7 +13,7 @@ public class YamlConfigurationProvider implements FileConfigurationProvider {
     private final File file;
     private FileConfiguration config;
 
-    public YamlConfigurationProvider(File parent, String fileName) throws IOException {
+    public YamlConfigurationProvider(File parent, String fileName) throws IOException, InvalidConfigurationException {
         file = new File(parent, fileName);
         reload();
     }
@@ -24,26 +24,20 @@ public class YamlConfigurationProvider implements FileConfigurationProvider {
     }
 
     /**
-     * Reads the file again, creating it if it doesn't exist.
+     * Reads the file again, creating it if it doesn't exist. If that fails, the last configuration read
+     * is kept.
      *
-     * @throws IOException if the file can't be read or isn't valid YAML; the last configuration read is kept
+     * @throws IOException if the file can't be created or read
+     * @throws InvalidConfigurationException if the file isn't valid YAML
      */
     @Override
-    public void reload() throws IOException {
+    public void reload() throws IOException, InvalidConfigurationException {
         createFileIfNotExists();
-        config = read();
-    }
-
-    // YamlConfiguration.loadConfiguration logs invalid YAML and returns an empty configuration, which a
-    // later save would write over the file.
-    private FileConfiguration read() throws IOException {
-        var configuration = new YamlConfiguration();
-        try {
-            configuration.load(file);
-        } catch (InvalidConfigurationException ex) {
-            throw new IOException(String.format("%s is not valid YAML", file), ex);
-        }
-        return configuration;
+        // Not YamlConfiguration.loadConfiguration: it logs invalid YAML and returns an empty configuration,
+        // which a later save would write over the file.
+        var loaded = new YamlConfiguration();
+        loaded.load(file);
+        config = loaded;
     }
 
     private void createFileIfNotExists() throws IOException {
