@@ -65,12 +65,17 @@ Wire it up in your plugin's `onEnable()` using `JavaPluginConfigurationProvider`
 ```java
 @Override
 public void onEnable() {
-    MyPluginConfig config = new MyPluginConfig(new JavaPluginConfigurationProvider(this));
-    getLogger().info(config.getWelcomeMessage());
+    try {
+        MyPluginConfig config = new MyPluginConfig(new JavaPluginConfigurationProvider(this));
+        getLogger().info(config.getWelcomeMessage());
+    } catch (IOException | InvalidConfigurationException ex) {
+        getLogger().log(Level.SEVERE, "config.yml could not be loaded", ex);
+        getServer().getPluginManager().disablePlugin(this);
+    }
 }
 ```
 
-To reload from disk or flush changes back:
+To reload from disk or flush changes back (a failed reload throws, and keeps the last configuration read):
 
 ```java
 FileConfigurationProvider provider = new JavaPluginConfigurationProvider(this);
@@ -91,7 +96,7 @@ public class PlayerDataStorage extends MultiYamlConfigurationStorage {
         super(manager);
     }
 
-    public void loadPlayer(UUID playerId) throws IOException {
+    public void loadPlayer(UUID playerId) throws IOException, InvalidConfigurationException {
         registerConfiguration(playerId.toString()); // loads <dataFolder>/players/<uuid>.yml
     }
 
@@ -138,3 +143,53 @@ public class EconomyConfig {
 In tests, supply a fake provider that returns a pre-populated `YamlConfiguration` without touching the file system. In production, supply a `JavaPluginConfigurationProvider` or a `YamlConfigurationProvider` pointed at the appropriate file.
 
 See [file-configuration-storage-test](file-configuration-storage-test/README.md) for ready-made test utilities including `StringYamlConfigurationProvider`.
+
+## Upgrading
+
+### From 1.x to 2.x
+
+Version 2 no longer hides a broken YAML file. In 1.x, a file with a syntax error was read as an empty configuration, and the next `save()` replaced the user's file with it. In 2.x, reading that file throws Bukkit's `org.bukkit.configuration.InvalidConfigurationException`.
+
+**1. Change the version** of `com.jellyrekt.storage:file-configuration-storage` to 2.x. `file-configuration-storage-test` 1.0.1 works with it unchanged.
+
+**2. Handle the new exception.** It's a checked exception and not an `IOException`, so code that handles only `IOException` stops compiling. These now declare both:
+
+- `new YamlConfigurationProvider(...)`
+- `new JavaPluginConfigurationProvider(...)`
+- `FileConfigurationProvider.reload()`
+- `FileConfigurationProviderManager.registerFileConfiguration(...)`
+- `MultiYamlConfigurationStorage.registerConfiguration(...)`
+
+Don't catch it just to carry on with an empty or default configuration, because saving that would overwrite the user's file. What to do instead depends on when it happens.
+
+When the plugin starts, report the problem and stop:
+
+```java
+@Override
+public void onEnable() {
+    try {
+        provider = new JavaPluginConfigurationProvider(this);
+    } catch (IOException | InvalidConfigurationException ex) {
+        getLogger().log(Level.SEVERE, "config.yml could not be loaded", ex);
+        getServer().getPluginManager().disablePlugin(this);
+        return;
+    }
+    // ...
+}
+```
+
+When a running plugin reloads, report the problem and carry on. The provider keeps the last configuration it read:
+
+```java
+try {
+    provider.reload();
+} catch (IOException | InvalidConfigurationException ex) {
+    getLogger().log(Level.WARNING, "config.yml could not be reloaded, so the previous settings stay in use", ex);
+}
+```
+
+Name the file in your message, as above, because the exception's own message may not.
+
+**3. Check code that already catches `Exception`.** It still compiles, but it now also runs for a broken file. Make sure it doesn't continue with an empty configuration.
+
+Your own implementations of `FileConfigurationProvider` need no change, unless they call one of the methods above. The deprecated classes in `com.jellyrekt.storage.fileconfiguration` behave as they did in 1.x.
