@@ -150,9 +150,22 @@ See [file-configuration-storage-test](file-configuration-storage-test/README.md)
 
 Version 2 no longer hides a broken YAML file. In 1.x, a file with a syntax error was read as an empty configuration, and the next `save()` replaced the user's file with it. In 2.x, reading that file throws Bukkit's `org.bukkit.configuration.InvalidConfigurationException`.
 
-**1. Change the version** of `com.jellyrekt.storage:file-configuration-storage` to 2.x. `file-configuration-storage-test` 1.0.1 works with it unchanged.
+It also removes the package `com.jellyrekt.storage.fileconfiguration`, deprecated since 1.2.0.
 
-**2. Handle the new exception.** It's a checked exception and not an `IOException`, so code that handles only `IOException` stops compiling. These now declare both:
+**1. Change the version** of `com.jellyrekt.storage:file-configuration-storage` to 2.x. If you use `file-configuration-storage-test`, it needs to be 1.0.1 or later.
+
+**2. Replace the removed package.** If your code imports from `com.jellyrekt.storage.fileconfiguration`, replace that prefix with `com.jellyrekt.storage.configuration.file` everywhere. The class names and the `yaml` and `javaplugin` subpackages are the same:
+
+```java
+// 1.x
+import com.jellyrekt.storage.fileconfiguration.javaplugin.JavaPluginConfigurationProvider;
+// 2.x
+import com.jellyrekt.storage.configuration.file.javaplugin.JavaPluginConfigurationProvider;
+```
+
+The new `FileConfigurationStorage` has a public `save()` that throws `IOException`. If your subclass declares its own `save()`, make it a public `void` override, or remove it and use the inherited one.
+
+**3. Handle the new exception.** It's a checked exception and not an `IOException`, so code that handles only `IOException` stops compiling. These now declare both:
 
 - `new YamlConfigurationProvider(...)`
 - `new JavaPluginConfigurationProvider(...)`
@@ -190,6 +203,6 @@ try {
 
 Name the file in your message, as above, because the exception's own message may not.
 
-**3. Check code that already catches `Exception`.** It still compiles, but it now also runs for a broken file. Make sure it doesn't continue with an empty configuration.
+**4. Check code that already catches `Exception`.** It still compiles, but it now also runs for a broken file. Make sure it doesn't continue with an empty configuration.
 
-Your own implementations of `FileConfigurationProvider` need no change, unless they call one of the methods above. The deprecated classes in `com.jellyrekt.storage.fileconfiguration` behave as they did in 1.x.
+Your own implementations of `FileConfigurationProvider` need no change, unless they call one of the methods above.
