@@ -1,0 +1,115 @@
+name: Release
+
+run-name: Release ${{ inputs.module }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: Module to release, at its current version without -SNAPSHOT
+        type: choice
+        required: true
+        options:
+          - file-configuration-storage
+          - file-configuration-storage-test
+
+permissions: {}
+
+concurrency:
+  group: release
+
+env:
+  MODULE: ${{ inputs.module }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are made from main, not $GITHUB_REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - name: Set the release version
+        id: version
+        run: |
+          snapshot=$(sed -n '/<\/parent>/,$ s|^    <version>\(.*\)</version>.*|\1|p' "$MODULE/pom.xml")
+          version=${snapshot%-SNAPSHOT}
+          if [ "$version" = "$snapshot" ]; then
+            echo "::error::$MODULE is at $snapshot, which isn't a snapshot. Set its next -SNAPSHOT version first."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$MODULE/v$version"; then
+            echo "::error::$MODULE $version is already released. Set its next -SNAPSHOT version first."
+            exit 1
+          fi
+          sed -i "s|^    <version>$snapshot</version>|    <version>$version</version>|" "$MODULE/pom.xml"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+
+      - name: Use Maven 3.9.11
+        run: |
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.9.11/bin" >> "$GITHUB_PATH"
+
+      - name: Verify
+        run: mvn --batch-mode verify
+
+      # Waits until Maven Central has published it, so GitHub never shows a release that failed there.
+      - name: Publish to Maven Central
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: mvn --batch-mode deploy -P release -DskipTests -DwaitUntil=published -pl "$MODULE"
+
+  # A separate job, so that it can be re-run by itself: a version can't be published to Maven Central twice.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+      TAG: ${{ inputs.module }}/v${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The tagged commit holds the released version. It stays off main, which keeps its snapshot version.
+      - name: Tag the release
+        run: |
+          if git rev-parse --verify --quiet "refs/tags/$TAG"; then exit 0; fi
+          sed -i "s|^    <version>$VERSION-SNAPSHOT</version>|    <version>$VERSION</version>|" "$MODULE/pom.xml"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "chore($MODULE): release $VERSION"
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(git tag --list "$MODULE/v*" --sort=-version:refname | grep -Fxv "$TAG" | head -n 1 || true)
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes \
+            ${previous:+--notes-start-tag "$previous"} \
+            --latest="$([ "$MODULE" = file-configuration-storage ] && echo true || echo false)"

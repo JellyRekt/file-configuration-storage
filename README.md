@@ -206,3 +206,13 @@ Name the file in your message, as above, because the exception's own message may
 **4. Check code that already catches `Exception`.** It still compiles, but it now also runs for a broken file. Make sure it doesn't continue with an empty configuration.
 
 Your own implementations of `FileConfigurationProvider` need no change, unless they call one of the methods above.
+
+## Releasing
+
+Releases are only made by hand. In GitHub, open Actions → Release → Run workflow, keep the branch on `main`, and choose the module. It releases the version in that module's `pom.xml` without `-SNAPSHOT`: it runs the tests, publishes the signed artifacts to Maven Central, then tags the release as `<module>/v<version>` and creates the GitHub release with generated notes.
+
+Afterwards, set the module's next `-SNAPSHOT` version, and update the version under [Installation](#installation).
+
+If publishing succeeded but the GitHub release failed, use "Re-run failed jobs". Don't start a new run, because Maven Central doesn't accept the same version twice.
+
+The workflow needs the repository secrets `CENTRAL_USERNAME`, `CENTRAL_PASSWORD`, `GPG_PRIVATE_KEY` (ASCII-armored) and `GPG_PASSPHRASE`.
